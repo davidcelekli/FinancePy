@@ -143,7 +143,7 @@ class IborSwaption:
         if value_dt > self.exercise_dt:
             raise FinError("Valuation date after exercise date")
 
-        # The pv01 is the value of the swap cash flows as of the curve date
+        # The pv01 is the value of the swap cash flows as of the valuation date
         pv01 = swap.pv01(value_dt, discount_curve)
 
         # We need to calculate the forward swap rate on the swaption exercise
@@ -226,19 +226,21 @@ class IborSwaption:
         elif isinstance(model, HWTree):
 
             if (
-                getattr(discount_curve, "_interp_type", None) == InterpTypes.FLAT_FWD_RATES
+                value_dt == discount_curve.anchor_dt
+                and getattr(discount_curve, "_interp_type", None) == InterpTypes.FLAT_FWD_RATES
                 and discount_curve.curve_dc_type == DayCountTypes.ACT_365F
             ):
                 df_times, df_values = discount_curve._times, discount_curve._dfs
             else:
                 # The analytic HW routine interpolates flat-forward. Make
                 # the supplied curve's actual exercise and coupon DFs knots
-                # in the model's ACT/365F clock.
+                # in the model's ACT/365F clock, which starts on the
+                # valuation date.
                 df_times, df_dates = cpn_times, cpn_dates
                 if t_exp > 0.0:
                     df_times = np.r_[0.0, cpn_times]
                     df_dates = [value_dt, *cpn_dates]
-                df_values = discount_curve.df(df_dates)
+                df_values = discount_curve.df(df_dates) / discount_curve.df(value_dt)
             swaption_px = model.european_bond_option_jamshidian(
                 t_exp,
                 strike_price,
@@ -261,7 +263,7 @@ class IborSwaption:
 
         elif isinstance(model, BKTree):
 
-            model.build_tree(t_mat, *discount_curve.tree_dfs(t_mat))
+            model.build_tree(t_mat, *discount_curve.tree_dfs(t_mat, value_dt))
             swaption_px = model.bermudan_swaption(
                 t_exp,
                 t_mat,
@@ -281,7 +283,7 @@ class IborSwaption:
 
         elif isinstance(model, BDTTree):
 
-            model.build_tree(t_mat, *discount_curve.tree_dfs(t_mat))
+            model.build_tree(t_mat, *discount_curve.tree_dfs(t_mat, value_dt))
             swaption_px = model.bermudan_swaption(
                 t_exp,
                 t_mat,
@@ -306,10 +308,10 @@ class IborSwaption:
         self.forward_df = discount_curve.df(self.exercise_dt)
         self.underlying_swap = swap
 
-        # The exchange of cash occurs on the settlement date. However the
-        # actual value is that on the specified valuation date which could
-        # be the swaption settlement date.
-        df_settle = discount_curve.df(self.settle_dt)
+        # The price so far is as of the valuation date. The exchange of cash
+        # occurs on the settlement date, so if that is later the price is moved
+        # forward to it. The curve can start before the valuation date.
+        df_settle = discount_curve.df(max(self.settle_dt, value_dt)) / discount_curve.df(value_dt)
         swaption_price = swaption_price * pv01 * self.notional / df_settle
         return swaption_price
 
