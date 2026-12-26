@@ -639,10 +639,15 @@ class DiscountCurve:
 
     def tree_dfs(self, t_max: float):
         """Times and discount factors for the short rate trees, which measure
-        time as days / G_DAYS_IN_YEAR from the anchor date. A curve on another
-        day count clock is sampled daily out to t_max years."""
+        time as days / G_DAYS_IN_YEAR from the anchor date and interpolate with
+        flat forward rates. A curve that has another day count clock or that is
+        not flat forward between its own times is sampled daily out to t_max
+        years."""
 
-        if self.curve_dc_type == DayCountTypes.ACT_365F:
+        if (
+            getattr(self, "_interp_type", None) == InterpTypes.FLAT_FWD_RATES
+            and self.curve_dc_type == DayCountTypes.ACT_365F
+        ):
             return self._times, self._dfs
 
         days = np.arange(int(t_max * G_DAYS_IN_YEAR) + 2)
