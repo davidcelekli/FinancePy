@@ -10,6 +10,7 @@ from financepy.utils.frequency import FrequencyTypes
 from financepy.utils.global_types import SwapTypes
 from financepy.products.rates.ibor_swaption import IborSwaption
 from financepy.market.curves.flat_discount_curve import FlatDiscountCurve
+from financepy.models.bdt_tree import BDTTree
 from financepy.models.black import Black
 from financepy.models.bk_tree import BKTree
 from financepy.models.hw_tree import HWTree
@@ -66,3 +67,18 @@ bk = RatesModelCalibration(
     model_kwargs={"num_time_steps": 100, "shift": 0.0},
 )
 bk.check_calibration(verbose=True)
+
+print()
+
+# BDT with constant volatility has sigma as its only parameter, so it cannot
+# match all five prices. The relative errors show how good the compromise is.
+# Choose the number of steps so that the expiry dates fall close to a step.
+bdt = RatesModelCalibration(
+    value_dt,
+    discount_curve,
+    swaptions,
+    market_prices,
+    BDTTree,
+    model_kwargs={"num_time_steps": 100, "shift": 0.0},
+)
+bdt.check_calibration(verbose=True)

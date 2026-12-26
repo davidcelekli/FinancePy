@@ -26,6 +26,10 @@ use zero coupon bond options, both analytic, so each evaluation is cheap.
 Black-Karasinski (BKTree) is also registered for European swaptions.
 Its numerical tree is rebuilt for each swaption; use a fixed step count
 throughout calibration. Caps and floors currently do not accept BKTree.
+Black-Derman-Toy (BDTTree) is registered for European swaptions as well, and
+the same applies to its tree. Its constant volatility sigma is the only fitted
+parameter, so it can match one swaption but is a compromise for several, see
+price_errors for how far off each one is.
 Other models are added with a new entry or by passing a spec directly."""
 
 from typing import Sequence, Union
@@ -37,6 +41,7 @@ from ...utils.error import FinError
 from ...utils.date import Date
 from ...utils.helpers import check_argument_types, label_to_string
 from ...market.curves.discount_curve import DiscountCurve
+from ...models.bdt_tree import BDTTree
 from ...models.bk_tree import BKTree
 from ...models.hw_tree import HWTree
 
@@ -118,6 +123,16 @@ CALIBRATION_SPECS = {
         lower_bounds=(0.0, 0.0),
         upper_bounds=(2.0, 1.0),
         initial_values=(0.20, 0.05),
+    ),
+    # BDT with constant volatility: d(log(r + shift)) = theta(t) dt + sigma dW.
+    # For long expiries the swaption price stops rising with sigma around one,
+    # so two values can fit a high price. Starting low finds the lower one.
+    BDTTree: ModelCalibrationSpec(
+        BDTTree,
+        param_names=("sigma",),
+        lower_bounds=(0.0,),
+        upper_bounds=(2.0,),
+        initial_values=(0.20,),
     ),
 }
 
