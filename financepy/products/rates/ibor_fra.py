@@ -149,15 +149,9 @@ class IborFRA:
         discount_curve: DiscountCurve,
         index_curve: DiscountCurve = None,
     ):
-        """
-        A long-hand method that returns various details relevant to valuation
-        in a dictionary. Slower than value(...) so should not be used when
-        performance is important
+        """Return benchmark details with signed total and per-unit FRA values.
 
-        We want the output dictionary to have  the same labels for different
-        benchmarks (depos, fras, swaps) because we want to present them
-        together so please do not stick new outputs into
-        one of them only
+        Both values are expressed at value_dt for the chosen fixed-leg direction.
         """
         if index_curve is None:
             index_curve = discount_curve
@@ -176,12 +170,13 @@ class IborFRA:
         df_discount_2 = discount_curve.df(self.maturity_dt)
         v = acc_factor * (libor_fwd - self.fra_rate) * df_discount_2
 
-        # Forward value the FRA to the value date
-        df_to_value_date = discount_curve.df(value_dt)
-        v = v * self.notional / df_to_value_date
-
         if not self.pay_fixed_rate:
             v *= -1.0
+
+        # Forward both values to the valuation date, even for zero notional.
+        df_to_value_date = discount_curve.df(value_dt)
+        unit_value = v / df_to_value_date
+        v = v * self.notional / df_to_value_date
 
         out = {
             "type": type(self).__name__,
@@ -194,7 +189,7 @@ class IborFRA:
             "market_rate": libor_fwd,
             "spot_pvbp": acc_factor * df_discount_2,
             "fwd_pvbp": acc_factor * df_discount_2 / discount_curve.df(self.start_dt),
-            "unit_value": acc_factor * df_discount_2 * (libor_fwd - self.fra_rate),
+            "unit_value": unit_value,
             "value": v,
             # ignoring bus day adj type, calendar for now
         }
